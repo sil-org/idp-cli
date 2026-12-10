@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -21,8 +22,8 @@ func loadedModel(t *testing.T) tuiModel {
 		return time.Now().UTC().Add(-time.Duration(h) * time.Hour).Format(loginlog.TimeLayout)
 	}
 	entries := []loginlog.Entry{
-		{ID: "1", Time: ago(1), SP: "sp-a", Hub: "hub-sil", EmployeeNumber: "100"},
-		{ID: "2", Time: ago(2), SP: "sp-a", EmployeeNumber: "200"},
+		{ID: "1", Time: ago(1), SP: "sp-a", Hub: "hub-sil", EmployeeNumber: "100", IP: "192.0.2.10"},
+		{ID: "2", Time: ago(2), SP: "sp-a", EmployeeNumber: "200", IP: "192.0.2.10"},
 		{ID: "3", Time: ago(50), SP: "sp-b", Hub: "hub-wyc", EmployeeNumber: "100"},
 		{ID: "4", Time: ago(100), SP: "sp-b", EmployeeNumber: "300"},
 	}
@@ -79,7 +80,11 @@ func TestTui_NonTimeFiltersApplyWithoutRescan(t *testing.T) {
 	if m.screen != screenResults || len(m.view) != 2 {
 		t.Errorf("user=100: screen %v, %d in view; want results with 2", m.screen, len(m.view))
 	}
-	m = submit(t, m, map[int]string{fieldUser: ""})
+	m = submit(t, m, map[int]string{fieldUser: "", fieldIP: "192.0.2.10"})
+	if m.screen != screenResults || len(m.view) != 2 {
+		t.Errorf("ip=192.0.2.10: screen %v, %d in view; want results with 2", m.screen, len(m.view))
+	}
+	m = submit(t, m, map[int]string{fieldIP: ""})
 	if len(m.view) != 4 {
 		t.Errorf("cleared filters: %d in view, want all 4", len(m.view))
 	}
@@ -221,5 +226,26 @@ func TestTui_TooManyRecordsExplainsTimeRangeScan(t *testing.T) {
 		if !strings.Contains(m.formErr, want) {
 			t.Errorf("formErr %q doesn't mention %q", m.formErr, want)
 		}
+	}
+}
+
+func TestTui_NumberKeysReachEveryTab(t *testing.T) {
+	m := loadedModel(t)
+
+	m = update(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("7")})
+	if tabs[m.tab] != loginlog.ByIP {
+		t.Fatalf("key 7: tab %q, want %q", tabs[m.tab], loginlog.ByIP)
+	}
+	keys := make([]string, len(m.rowsG))
+	for i, g := range m.rowsG {
+		keys[i] = g.Key
+	}
+	if want := []string{"(unknown)", "192.0.2.10"}; !slices.Equal(keys, want) {
+		t.Errorf("By IP rows = %v, want %v", keys, want)
+	}
+
+	m = update(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("8")})
+	if tabs[m.tab] != loginlog.ByIP {
+		t.Errorf("key 8 (no such tab) moved to tab %q", tabs[m.tab])
 	}
 }

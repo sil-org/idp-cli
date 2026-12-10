@@ -28,6 +28,7 @@ type filterFlags struct {
 	idpEntity    string
 	sp, hub      string
 	user         string
+	ip           string
 }
 
 func (ff *filterFlags) register(cmd *cobra.Command) {
@@ -38,6 +39,7 @@ func (ff *filterFlags) register(cmd *cobra.Command) {
 	pf.StringVar(&ff.sp, "sp", "", "only logins to this SP entity ID")
 	pf.StringVar(&ff.hub, "hub", "", `only logins via this Hub entity ID, or "direct" for logins with no Hub`)
 	pf.StringVar(&ff.user, "user", "", "only logins by this user (exact EmployeeNumber, eduPersonPrincipalName, or CN)")
+	pf.StringVar(&ff.ip, "ip", "", "only logins from this IP address (exact match; older records have no IP)")
 }
 
 func (ff *filterFlags) filter(now time.Time) (loginlog.Filter, error) {
@@ -60,6 +62,7 @@ func (ff *filterFlags) filter(now time.Time) (loginlog.Filter, error) {
 		SP:    ff.sp,
 		Hub:   ff.hub,
 		User:  ff.user,
+		IP:    ff.ip,
 	}, nil
 }
 

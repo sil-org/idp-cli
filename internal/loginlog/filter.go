@@ -19,6 +19,7 @@ type Filter struct {
 	SP    string
 	Hub   string // "direct" matches logins with no Hub
 	User  string // matches EmployeeNumber, EduPersonPrincipalName, or CN exactly
+	IP    string
 }
 
 // DirectHub is the Filter.Hub value that selects logins without a Hub.
@@ -57,6 +58,9 @@ func (f Filter) Matches(e Entry) bool {
 		}
 	}
 	if f.User != "" && e.EmployeeNumber != f.User && e.EduPersonPrincipalName != f.User && e.CN != f.User {
+		return false
+	}
+	if f.IP != "" && e.IP != f.IP {
 		return false
 	}
 	return true
@@ -121,6 +125,9 @@ func (f Filter) expression() (expr string, names map[string]string, values map[s
 			name("#eppn", "EduPersonPrincipalName"), u,
 			name("#cn", "CN"), u,
 		))
+	}
+	if f.IP != "" {
+		clauses = append(clauses, name("#ip", "IP")+" = "+str(":ip", f.IP))
 	}
 
 	if len(clauses) == 0 {

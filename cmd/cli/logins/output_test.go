@@ -18,11 +18,11 @@ func TestCommas(t *testing.T) {
 
 func TestWriteEntries_CSV(t *testing.T) {
 	var b strings.Builder
-	entries := []loginlog.Entry{{Time: "2026-10-01 09:00:00", EmployeeNumber: "100", CN: "Doe, Jane", SP: "sp", IDP: "idp"}}
+	entries := []loginlog.Entry{{Time: "2026-10-01 09:00:00", EmployeeNumber: "100", CN: "Doe, Jane", SP: "sp", IDP: "idp", IP: "192.0.2.10"}}
 	if err := writeEntries(&b, formatCSV, entries); err != nil {
 		t.Fatal(err)
 	}
-	want := "Time (UTC),User,CN,SP,Hub,IdP\n2026-10-01 09:00:00,100,\"Doe, Jane\",sp,(direct),idp\n"
+	want := "Time (UTC),User,CN,SP,Hub,IdP,IP\n2026-10-01 09:00:00,100,\"Doe, Jane\",sp,(direct),idp,192.0.2.10\n"
 	if b.String() != want {
 		t.Errorf("got %q\nwant %q", b.String(), want)
 	}

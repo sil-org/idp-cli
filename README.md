@@ -22,18 +22,20 @@ with `IDP_` (e.g. `tfc-token` becomes `IDP_TFC_TOKEN`).
 
 The `logins` commands query the login audit log that
 [ssp-base](https://github.com/sil-org/ssp-base)'s `loginfinalizer:LogToDynamo` filter writes to DynamoDB: one record
-per successful login, with the user, the originating SP, the Hub it came through (if any), the IdP, and the time.
+per successful login, with the user, the originating SP, the Hub it came through (if any), the IdP, the user's IP
+address, and the time. Records logged before ssp-base added the IP (2026-12-10) have none; they show a blank IP in
+`list` and `(unknown)` in `summary --by ip`.
 
 ```
 idp-cli logins list    [filters] [--limit N] [--format table|csv|json]
-idp-cli logins summary [filters] [--by sp|hub|idp|day|user] [--top N] [--format table|csv|json]
+idp-cli logins summary [filters] [--by sp|hub|idp|day|user|ip] [--top N] [--format table|csv|json]
 idp-cli logins tui     [filters]
 ```
 
 `list` shows the newest 50 logins as a table, but every matching login as CSV or JSON, since those are usually
 written to a file; `--limit` overrides either.
 
-`tui` opens an interactive browser: switch between the raw logins and summaries by SP, Hub, IdP, day, and user; press
+`tui` opens an interactive browser: switch between the raw logins and summaries by SP, Hub, IdP, day, user, and IP; press
 Enter on a summary row to drill into it (Backspace drills back out), `/` to search the visible rows, Enter on a login
 for its full record, `e` to export the current tab to CSV, `f` to edit the filters, and `r` to rescan.
 
@@ -43,7 +45,7 @@ on a summary tab, its groups. It won't overwrite an existing file, and creates t
 contains user identifiers.
 
 The TUI scans only by time range (`--since`/`--until`) and applies the other filters in memory, so changing the SP,
-Hub, IdP, or user filter (or narrowing the time range) is instant. Only widening the time range beyond what's loaded
+Hub, IdP, user, or IP filter (or narrowing the time range) is instant. Only widening the time range beyond what's loaded
 needs a rescan, and the filter form says which will happen before you press Enter. The Logins tab shows the newest
 10,000 matching logins; counts and summary tabs always cover all of them. Because it loads every
 login in the time range, a wide range can hit `--max-records` in the TUI even when `list` or `summary` with the same
@@ -59,6 +61,7 @@ filters wouldn't.
 | `--hub`        | exact Hub entity ID, or `direct` for logins that didn't come through a Hub                  |
 | `--idp-entity` | exact IdP entity ID                                                                         |
 | `--user`       | exact EmployeeNumber, eduPersonPrincipalName, or CN                                         |
+| `--ip`         | exact IP address (records logged before the IP was added never match)                       |
 
 All times are UTC, matching what is stored.
 
@@ -68,6 +71,7 @@ All times are UTC, matching what is stored.
 idp-cli logins summary --since 30d --by hub
 idp-cli logins summary --since 2026-10-01 --until 2026-10-31 --by day
 idp-cli logins summary --since 7d --by user --top 20
+idp-cli logins summary --since 24h --by ip --top 20
 idp-cli logins list --user 10001 --since 90d --format csv > user-10001.csv
 idp-cli logins tui --since 7d
 idp-cli logins summary --profile idp-audit --region us-east-1 --since 7d --by sp
