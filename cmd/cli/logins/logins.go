@@ -9,8 +9,10 @@ package logins
 import (
 	"context"
 	"fmt"
+	"net/netip"
 	"os"
 	"os/signal"
+	"strings"
 	"time"
 
 	"github.com/mattn/go-isatty"
@@ -39,7 +41,7 @@ func (ff *filterFlags) register(cmd *cobra.Command) {
 	pf.StringVar(&ff.sp, "sp", "", "only logins to this SP entity ID")
 	pf.StringVar(&ff.hub, "hub", "", `only logins via this Hub entity ID, or "direct" for logins with no Hub`)
 	pf.StringVar(&ff.user, "user", "", "only logins by this user (exact EmployeeNumber, eduPersonPrincipalName, or CN)")
-	pf.StringVar(&ff.ip, "ip", "", "only logins from this IP address (exact match; older records have no IP)")
+	pf.StringVar(&ff.ip, "ip", "", `only logins from this IP address, or "unknown" for logins with no IP recorded`)
 }
 
 func (ff *filterFlags) filter(now time.Time) (loginlog.Filter, error) {
@@ -55,6 +57,10 @@ func (ff *filterFlags) filter(now time.Time) (loginlog.Filter, error) {
 		return loginlog.Filter{}, fmt.Errorf("--until (%s) is before --since (%s)",
 			until.Format(loginlog.TimeLayout), since.Format(loginlog.TimeLayout))
 	}
+	ip, err := parseIPArg(ff.ip)
+	if err != nil {
+		return loginlog.Filter{}, fmt.Errorf("--ip: %w", err)
+	}
 	return loginlog.Filter{
 		Since: since,
 		Until: until,
@@ -62,8 +68,28 @@ func (ff *filterFlags) filter(now time.Time) (loginlog.Filter, error) {
 		SP:    ff.sp,
 		Hub:   ff.hub,
 		User:  ff.user,
-		IP:    ff.ip,
+		IP:    ip,
 	}, nil
+}
+
+// parseIPArg validates an --ip argument and puts it in the canonical form
+// (lowercase, zeros compressed) that LogToDynamo's sources normally produce,
+// so "2001:DB8:0::1" finds a stored "2001:db8::1". The match is still on the
+// stored text, so an address stored in another form won't be found.
+func parseIPArg(s string) (string, error) {
+	s = strings.TrimSpace(s)
+	if s == "" || s == loginlog.UnknownIP {
+		return s, nil
+	}
+	addr, err := netip.ParseAddr(s)
+	if err != nil || addr.Zone() != "" {
+		hint := ""
+		if strings.Contains(s, "/") {
+			hint = "; address ranges aren't supported, use summary --by ip to see addresses"
+		}
+		return "", fmt.Errorf("%q is not an IP address%s", s, hint)
+	}
+	return addr.String(), nil
 }
 
 func SetupLoginsCmd(parentCommand *cobra.Command) {

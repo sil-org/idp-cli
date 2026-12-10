@@ -79,3 +79,25 @@ func TestEffectiveLimit(t *testing.T) {
 		}
 	}
 }
+
+func TestParseIPArg(t *testing.T) {
+	for in, want := range map[string]string{
+		"":                  "",
+		"unknown":           "unknown",
+		" 192.0.2.10 ":      "192.0.2.10",
+		"2001:DB8:0:0::1":   "2001:db8::1",
+		"::ffff:192.0.2.10": "::ffff:192.0.2.10",
+	} {
+		if got, err := parseIPArg(in); err != nil || got != want {
+			t.Errorf("parseIPArg(%q) = %q, %v; want %q", in, got, err, want)
+		}
+	}
+	for _, in := range []string{"10.0.0.0/8", "192.0.2", "fe80::1%eth0", "localhost"} {
+		if got, err := parseIPArg(in); err == nil {
+			t.Errorf("parseIPArg(%q) = %q, want an error", in, got)
+		}
+	}
+	if _, err := parseIPArg("10.0.0.0/8"); err == nil || !strings.Contains(err.Error(), "ranges") {
+		t.Errorf("a CIDR should explain that ranges aren't supported, got %v", err)
+	}
+}

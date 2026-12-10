@@ -163,7 +163,7 @@ func newTuiModel(scanner loginlog.Scanner, ff *filterFlags) tuiModel {
 		"exact SP entity ID",
 		`exact Hub entity ID, or "direct"`,
 		"exact EmployeeNumber, ePPN, or CN",
-		"exact IP address",
+		`IP address, or "unknown" for logins with no IP`,
 	}
 	for i := range fieldCount {
 		in := textinput.New()
@@ -634,16 +634,21 @@ const maxTableRows = 10_000
 // chromeHeight is the number of lines the results screen uses outside the table.
 const chromeHeight = 9
 
-// flexWidths splits the width left after fixed columns among flexible ones by weight.
+// minFlexWidth is the narrowest a flexible column gets.
+const minFlexWidth = 8
+
+// flexWidths splits the width left after fixed columns among flexible ones:
+// each gets minFlexWidth, and whatever is left over is shared by weight. The
+// result fits in total whenever total leaves room for every minimum.
 func flexWidths(total, fixed int, weights ...int) []int {
 	sum := 0
 	for _, w := range weights {
 		sum += w
 	}
-	avail := max(total-fixed, 10*len(weights))
+	extra := max(total-fixed-minFlexWidth*len(weights), 0)
 	out := make([]int, len(weights))
 	for i, w := range weights {
-		out[i] = max(avail*w/sum, 8)
+		out[i] = minFlexWidth + extra*w/sum
 	}
 	return out
 }
@@ -651,7 +656,18 @@ func flexWidths(total, fixed int, weights ...int) []int {
 func entryColumns(width int) []table.Column {
 	// Each column gets 2 chars of cell padding from the default styles.
 	const timeW, userW = 19, 12
-	flex := flexWidths(width, timeW+userW+len(entryHeader)*2, 2, 4, 3, 2, 2)
+	weights := []int{2, 4, 3, 2, 2} // CN, SP, Hub, IdP, IP
+	cols := len(entryHeader)
+	// Too narrow for every column: hide IP (a zero-width column isn't drawn,
+	// so rows keep their shape), which the detail view still shows.
+	if width < timeW+userW+cols*2+len(weights)*minFlexWidth {
+		weights = weights[:len(weights)-1]
+		cols--
+	}
+	flex := flexWidths(width, timeW+userW+cols*2, weights...)
+	if len(flex) < len(entryHeader)-2 {
+		flex = append(flex, 0) // hidden IP column
+	}
 	return []table.Column{
 		{Title: entryHeader[0], Width: timeW},
 		{Title: entryHeader[1], Width: userW},
@@ -865,7 +881,7 @@ func (m tuiModel) viewDetail() string {
 		{"SP", e.SP},
 		{"Hub", e.HubOrDirect()},
 		{"IdP", e.IDP},
-		{"IP", e.IP},
+		{"IP", e.IPOrUnknown()},
 		{"ID", e.ID},
 	}
 	if e.ExpiresAt > 0 {

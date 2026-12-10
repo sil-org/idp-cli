@@ -99,6 +99,19 @@ func TestFilterExpression_DirectHub(t *testing.T) {
 	}
 }
 
+func TestFilterExpression_UnknownIP(t *testing.T) {
+	expr, names, values := Filter{IP: UnknownIP}.expression()
+	if expr != "attribute_not_exists(#ip)" {
+		t.Errorf("got %q", expr)
+	}
+	if names["#ip"] != "IP" {
+		t.Errorf("unexpected names: %v", names)
+	}
+	if values != nil {
+		t.Errorf("expected nil values, got %#v", values)
+	}
+}
+
 func assertS(t *testing.T, values map[string]types.AttributeValue, key, want string) {
 	t.Helper()
 	s, ok := values[key].(*types.AttributeValueMemberS)
@@ -143,6 +156,8 @@ func TestFilterMatches(t *testing.T) {
 		{"ip match", Filter{IP: "192.0.2.10"}, e, true},
 		{"ip mismatch", Filter{IP: "192.0.2.11"}, e, false},
 		{"ip excludes records without one", Filter{IP: "192.0.2.10"}, direct, false},
+		{"unknown ip includes records without one", Filter{IP: UnknownIP}, direct, true},
+		{"unknown ip excludes records with one", Filter{IP: UnknownIP}, e, false},
 		{"all fields", Filter{Since: day(1), Until: day(31), IDP: "idp", SP: "sp", Hub: "hub", User: "100", IP: "192.0.2.10"}, e, true},
 	}
 	for _, tt := range tests {

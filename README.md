@@ -24,7 +24,7 @@ The `logins` commands query the login audit log that
 [ssp-base](https://github.com/sil-org/ssp-base)'s `loginfinalizer:LogToDynamo` filter writes to DynamoDB: one record
 per successful login, with the user, the originating SP, the Hub it came through (if any), the IdP, the user's IP
 address, and the time. Records logged before ssp-base added the IP (2026-12-10) have none; they show a blank IP in
-`list` and `(unknown)` in `summary --by ip`.
+`list` and `(unknown)` in `summary --by ip`, and `--ip unknown` selects them.
 
 ```
 idp-cli logins list    [filters] [--limit N] [--format table|csv|json]
@@ -61,7 +61,7 @@ filters wouldn't.
 | `--hub`        | exact Hub entity ID, or `direct` for logins that didn't come through a Hub                  |
 | `--idp-entity` | exact IdP entity ID                                                                         |
 | `--user`       | exact EmployeeNumber, eduPersonPrincipalName, or CN                                         |
-| `--ip`         | exact IP address (records logged before the IP was added never match)                       |
+| `--ip`         | IP address, or `unknown` for logins with no IP recorded; not a range                        |
 
 All times are UTC, matching what is stored.
 
