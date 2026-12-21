@@ -29,10 +29,10 @@ func parseFormat(s string) (format, error) {
 	return "", fmt.Errorf("unknown format %q (choose table, csv, or json)", s)
 }
 
-var entryHeader = []string{"Time (UTC)", "User", "CN", "SP", "Hub", "IdP"}
+var entryHeader = []string{"Time (UTC)", "User", "CN", "SP", "Hub", "IdP", "IP"}
 
 func entryRow(e loginlog.Entry) []string {
-	return []string{e.Time, e.User(), e.CN, e.SP, e.HubOrDirect(), e.IDP}
+	return []string{e.Time, e.User(), e.CN, e.SP, e.HubOrDirect(), e.IDP, e.IP}
 }
 
 func writeEntries(w io.Writer, f format, entries []loginlog.Entry) error {

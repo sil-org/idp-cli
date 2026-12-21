@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 
 	"github.com/sil-org/idp-cli/internal/loginlog"
 )
@@ -21,8 +23,8 @@ func loadedModel(t *testing.T) tuiModel {
 		return time.Now().UTC().Add(-time.Duration(h) * time.Hour).Format(loginlog.TimeLayout)
 	}
 	entries := []loginlog.Entry{
-		{ID: "1", Time: ago(1), SP: "sp-a", Hub: "hub-sil", EmployeeNumber: "100"},
-		{ID: "2", Time: ago(2), SP: "sp-a", EmployeeNumber: "200"},
+		{ID: "1", Time: ago(1), SP: "sp-a", Hub: "hub-sil", EmployeeNumber: "100", IP: "192.0.2.10"},
+		{ID: "2", Time: ago(2), SP: "sp-a", EmployeeNumber: "200", IP: "192.0.2.10"},
 		{ID: "3", Time: ago(50), SP: "sp-b", Hub: "hub-wyc", EmployeeNumber: "100"},
 		{ID: "4", Time: ago(100), SP: "sp-b", EmployeeNumber: "300"},
 	}
@@ -79,7 +81,11 @@ func TestTui_NonTimeFiltersApplyWithoutRescan(t *testing.T) {
 	if m.screen != screenResults || len(m.view) != 2 {
 		t.Errorf("user=100: screen %v, %d in view; want results with 2", m.screen, len(m.view))
 	}
-	m = submit(t, m, map[int]string{fieldUser: ""})
+	m = submit(t, m, map[int]string{fieldUser: "", fieldIP: "192.0.2.10"})
+	if m.screen != screenResults || len(m.view) != 2 {
+		t.Errorf("ip=192.0.2.10: screen %v, %d in view; want results with 2", m.screen, len(m.view))
+	}
+	m = submit(t, m, map[int]string{fieldIP: ""})
 	if len(m.view) != 4 {
 		t.Errorf("cleared filters: %d in view, want all 4", len(m.view))
 	}
@@ -220,6 +226,66 @@ func TestTui_TooManyRecordsExplainsTimeRangeScan(t *testing.T) {
 	for _, want := range []string{"more than 1000000 logins match", "Since/Until", "logins list"} {
 		if !strings.Contains(m.formErr, want) {
 			t.Errorf("formErr %q doesn't mention %q", m.formErr, want)
+		}
+	}
+}
+
+func TestTui_NumberKeysReachEveryTab(t *testing.T) {
+	m := loadedModel(t)
+
+	m = update(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("7")})
+	if tabs[m.tab] != loginlog.ByIP {
+		t.Fatalf("key 7: tab %q, want %q", tabs[m.tab], loginlog.ByIP)
+	}
+	keys := make([]string, len(m.rowsG))
+	for i, g := range m.rowsG {
+		keys[i] = g.Key
+	}
+	if want := []string{"(unknown)", "192.0.2.10"}; !slices.Equal(keys, want) {
+		t.Errorf("By IP rows = %v, want %v", keys, want)
+	}
+
+	m = update(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("8")})
+	if tabs[m.tab] != loginlog.ByIP {
+		t.Errorf("key 8 (no such tab) moved to tab %q", tabs[m.tab])
+	}
+}
+
+func TestTui_InvalidIPStaysOnForm(t *testing.T) {
+	m := loadedModel(t)
+	m.screen = screenForm
+	m = submit(t, m, map[int]string{fieldIP: "10.0.0.0/8"})
+	if m.screen != screenForm || !strings.Contains(m.formErr, "--ip") {
+		t.Errorf("screen %v, formErr %q; want the form with an --ip error", m.screen, m.formErr)
+	}
+}
+
+func TestEntryColumnsFitWidth(t *testing.T) {
+	for _, width := range []int{80, 84, 85, 100, 120, 200} {
+		total, ipW := 0, -1
+		for _, c := range entryColumns(width) {
+			if c.Width > 0 {
+				total += c.Width + 2 // cell padding
+			}
+			if c.Title == "IP" {
+				ipW = c.Width
+			}
+		}
+		if total > width {
+			t.Errorf("width %d: columns need %d", width, total)
+		}
+		if hidden := ipW == 0; hidden != (width < 85) {
+			t.Errorf("width %d: IP column width %d", width, ipW)
+		}
+	}
+}
+
+func TestTui_LoginsTabFits80Columns(t *testing.T) {
+	m := loadedModel(t)
+	m = update(t, m, tea.WindowSizeMsg{Width: 80, Height: 30})
+	for line := range strings.SplitSeq(m.table.View(), "\n") {
+		if w := lipgloss.Width(line); w > 80 {
+			t.Fatalf("table line is %d wide: %q", w, line)
 		}
 	}
 }

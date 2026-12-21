@@ -26,7 +26,7 @@ func initTuiCmd(parent *cobra.Command, ff *filterFlags) {
 		Short: "Interactively browse and summarize the login log",
 		Long: `Opens an interactive browser for the login log. Any filter flags pre-fill the
 filter form. After a scan, switch between the raw logins and summaries by SP,
-Hub, IdP, day, and user; press Enter on a summary row to drill into it.`,
+Hub, IdP, day, user, and IP; press Enter on a summary row to drill into it.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cmd.SilenceUsage = true
@@ -89,6 +89,8 @@ func tabTitle(g loginlog.GroupBy) string {
 		return "By Day"
 	case loginlog.ByUser:
 		return "By User"
+	case loginlog.ByIP:
+		return "By IP"
 	}
 	return string(g)
 }
@@ -106,10 +108,11 @@ const (
 	fieldSP
 	fieldHub
 	fieldUser
+	fieldIP
 	fieldCount
 )
 
-var fieldLabels = [fieldCount]string{"Since", "Until", "IdP entity", "SP", "Hub", "User"}
+var fieldLabels = [fieldCount]string{"Since", "Until", "IdP entity", "SP", "Hub", "User", "IP"}
 
 type tuiModel struct {
 	scanner loginlog.Scanner
@@ -152,7 +155,7 @@ type tuiModel struct {
 func newTuiModel(scanner loginlog.Scanner, ff *filterFlags) tuiModel {
 	m := tuiModel{scanner: scanner}
 
-	initial := [fieldCount]string{ff.since, ff.until, ff.idpEntity, ff.sp, ff.hub, ff.user}
+	initial := [fieldCount]string{ff.since, ff.until, ff.idpEntity, ff.sp, ff.hub, ff.user, ff.ip}
 	placeholders := [fieldCount]string{
 		"e.g. 24h, 7d, 2026-10-01 (UTC)",
 		"blank = now; a date, or a time without seconds, includes that whole day or minute",
@@ -160,6 +163,7 @@ func newTuiModel(scanner loginlog.Scanner, ff *filterFlags) tuiModel {
 		"exact SP entity ID",
 		`exact Hub entity ID, or "direct"`,
 		"exact EmployeeNumber, ePPN, or CN",
+		`IP address, or "unknown" for logins with no IP`,
 	}
 	for i := range fieldCount {
 		in := textinput.New()
@@ -298,6 +302,7 @@ func (m tuiModel) formFilter() (loginlog.Filter, error) {
 		sp:        strings.TrimSpace(m.inputs[fieldSP].Value()),
 		hub:       strings.TrimSpace(m.inputs[fieldHub].Value()),
 		user:      strings.TrimSpace(m.inputs[fieldUser].Value()),
+		ip:        strings.TrimSpace(m.inputs[fieldIP].Value()),
 	}
 	return ff.filter(time.Now())
 }
@@ -469,10 +474,6 @@ func (m tuiModel) updateResults(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "left", "h", "shift+tab":
 			m.switchTab((m.tab + len(tabs) - 1) % len(tabs))
 			return m, nil
-		case "1", "2", "3", "4", "5", "6":
-			i, _ := strconv.Atoi(k.String())
-			m.switchTab(i - 1)
-			return m, nil
 		case "esc":
 			if m.search.Value() != "" {
 				m.search.SetValue("")
@@ -488,6 +489,10 @@ func (m tuiModel) updateResults(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		case "enter":
 			return m.enter(), nil
+		}
+		if i, err := strconv.Atoi(k.String()); err == nil && i >= 1 && i <= len(tabs) {
+			m.switchTab(i - 1)
+			return m, nil
 		}
 	}
 
@@ -629,16 +634,21 @@ const maxTableRows = 10_000
 // chromeHeight is the number of lines the results screen uses outside the table.
 const chromeHeight = 9
 
-// flexWidths splits the width left after fixed columns among flexible ones by weight.
+// minFlexWidth is the narrowest a flexible column gets.
+const minFlexWidth = 8
+
+// flexWidths splits the width left after fixed columns among flexible ones:
+// each gets minFlexWidth, and whatever is left over is shared by weight. The
+// result fits in total whenever total leaves room for every minimum.
 func flexWidths(total, fixed int, weights ...int) []int {
 	sum := 0
 	for _, w := range weights {
 		sum += w
 	}
-	avail := max(total-fixed, 10*len(weights))
+	extra := max(total-fixed-minFlexWidth*len(weights), 0)
 	out := make([]int, len(weights))
 	for i, w := range weights {
-		out[i] = max(avail*w/sum, 8)
+		out[i] = minFlexWidth + extra*w/sum
 	}
 	return out
 }
@@ -646,7 +656,18 @@ func flexWidths(total, fixed int, weights ...int) []int {
 func entryColumns(width int) []table.Column {
 	// Each column gets 2 chars of cell padding from the default styles.
 	const timeW, userW = 19, 12
-	flex := flexWidths(width, timeW+userW+6*2, 2, 4, 3, 2)
+	weights := []int{2, 4, 3, 2, 2} // CN, SP, Hub, IdP, IP
+	cols := len(entryHeader)
+	// Too narrow for every column: hide IP (a zero-width column isn't drawn,
+	// so rows keep their shape), which the detail view still shows.
+	if width < timeW+userW+cols*2+len(weights)*minFlexWidth {
+		weights = weights[:len(weights)-1]
+		cols--
+	}
+	flex := flexWidths(width, timeW+userW+cols*2, weights...)
+	if len(flex) < len(entryHeader)-2 {
+		flex = append(flex, 0) // hidden IP column
+	}
 	return []table.Column{
 		{Title: entryHeader[0], Width: timeW},
 		{Title: entryHeader[1], Width: userW},
@@ -654,6 +675,7 @@ func entryColumns(width int) []table.Column {
 		{Title: entryHeader[3], Width: flex[1]},
 		{Title: entryHeader[4], Width: flex[2]},
 		{Title: entryHeader[5], Width: flex[3]},
+		{Title: entryHeader[6], Width: flex[4]},
 	}
 }
 
@@ -794,7 +816,7 @@ func (m tuiModel) viewResults() string {
 		searchLine = strings.TrimSpace(searchLine + "  " + mutedStyle.Render(note))
 	}
 
-	help := "←→/1-6 tabs · enter "
+	help := fmt.Sprintf("←→/1-%d tabs · enter ", len(tabs))
 	if tabs[m.tab] == "" {
 		help += "details"
 	} else {
@@ -838,7 +860,7 @@ func describeFilter(f loginlog.Filter) []string {
 	if !f.Until.IsZero() {
 		parts = append(parts, "until "+f.Until.UTC().Format(loginlog.TimeLayout))
 	}
-	for _, kv := range [][2]string{{"idp", f.IDP}, {"sp", f.SP}, {"hub", f.Hub}, {"user", f.User}} {
+	for _, kv := range [][2]string{{"idp", f.IDP}, {"sp", f.SP}, {"hub", f.Hub}, {"user", f.User}, {"ip", f.IP}} {
 		if kv[1] != "" {
 			parts = append(parts, kv[0]+"="+kv[1])
 		}
@@ -859,6 +881,7 @@ func (m tuiModel) viewDetail() string {
 		{"SP", e.SP},
 		{"Hub", e.HubOrDirect()},
 		{"IdP", e.IDP},
+		{"IP", e.IPOrUnknown()},
 		{"ID", e.ID},
 	}
 	if e.ExpiresAt > 0 {

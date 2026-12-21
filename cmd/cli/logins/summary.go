@@ -18,10 +18,11 @@ func initSummaryCmd(parent *cobra.Command, ff *filterFlags) {
 
 	cmd := &cobra.Command{
 		Use:   "summary",
-		Short: "Count logins and distinct users, grouped by SP, Hub, IdP, day, or user",
+		Short: "Count logins and distinct users, grouped by SP, Hub, IdP, day, user, or IP",
 		Example: `  idp-cli logins summary --since 30d --by hub
   idp-cli logins summary --since 2026-10-01 --until 2026-10-31 --by day
   idp-cli logins summary --since 7d --by user --top 20
+  idp-cli logins summary --since 24h --by ip --top 20
   idp-cli logins summary --hub direct --by sp --format csv`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -58,7 +59,7 @@ func initSummaryCmd(parent *cobra.Command, ff *filterFlags) {
 	}
 	parent.AddCommand(cmd)
 
-	cmd.Flags().StringVarP(&byArg, "by", "b", string(loginlog.BySP), "group by: sp, hub, idp, day, or user")
+	cmd.Flags().StringVarP(&byArg, "by", "b", string(loginlog.BySP), "group by: sp, hub, idp, day, user, or ip")
 	cmd.Flags().IntVar(&top, "top", 0, "show only the N groups with the most logins; with --by day, the N busiest days in date order (0 = all)")
 	cmd.Flags().StringVarP(&formatArg, "format", "o", string(formatTable), "output format: table, csv, or json")
 }

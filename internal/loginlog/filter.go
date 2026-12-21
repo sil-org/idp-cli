@@ -19,10 +19,15 @@ type Filter struct {
 	SP    string
 	Hub   string // "direct" matches logins with no Hub
 	User  string // matches EmployeeNumber, EduPersonPrincipalName, or CN exactly
+	IP    string // exact stored text; "unknown" matches logins with no IP
 }
 
 // DirectHub is the Filter.Hub value that selects logins without a Hub.
 const DirectHub = "direct"
+
+// UnknownIP is the Filter.IP value that selects logins without an IP: those
+// logged before LogToDynamo recorded it, or when it found no valid address.
+const UnknownIP = "unknown"
 
 // TimeRange returns just the Since/Until part of the filter.
 func (f Filter) TimeRange() Filter {
@@ -58,6 +63,17 @@ func (f Filter) Matches(e Entry) bool {
 	}
 	if f.User != "" && e.EmployeeNumber != f.User && e.EduPersonPrincipalName != f.User && e.CN != f.User {
 		return false
+	}
+	switch f.IP {
+	case "":
+	case UnknownIP:
+		if e.IP != "" {
+			return false
+		}
+	default:
+		if e.IP != f.IP {
+			return false
+		}
 	}
 	return true
 }
@@ -122,12 +138,19 @@ func (f Filter) expression() (expr string, names map[string]string, values map[s
 			name("#cn", "CN"), u,
 		))
 	}
+	switch f.IP {
+	case "":
+	case UnknownIP:
+		clauses = append(clauses, "attribute_not_exists("+name("#ip", "IP")+")")
+	default:
+		clauses = append(clauses, name("#ip", "IP")+" = "+str(":ip", f.IP))
+	}
 
 	if len(clauses) == 0 {
 		return "", nil, nil
 	}
 	// DynamoDB rejects an empty (as opposed to absent) placeholder map, e.g.
-	// for Hub=direct, whose attribute_not_exists() clause takes no values.
+	// for Hub=direct or IP=unknown, whose attribute_not_exists() clause takes no values.
 	if len(values) == 0 {
 		values = nil
 	}

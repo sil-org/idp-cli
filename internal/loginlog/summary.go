@@ -17,10 +17,11 @@ const (
 	ByIDP  GroupBy = "idp"
 	ByDay  GroupBy = "day"
 	ByUser GroupBy = "user"
+	ByIP   GroupBy = "ip"
 )
 
 // GroupBys lists every supported grouping, in display order.
-var GroupBys = []GroupBy{BySP, ByHub, ByIDP, ByDay, ByUser}
+var GroupBys = []GroupBy{BySP, ByHub, ByIDP, ByDay, ByUser, ByIP}
 
 // ParseGroupBy validates a --by argument.
 func ParseGroupBy(s string) (GroupBy, error) {
@@ -48,6 +49,8 @@ func (g GroupBy) Key(e Entry) string {
 		return e.Day()
 	case ByUser:
 		return e.User()
+	case ByIP:
+		return e.IPOrUnknown()
 	default:
 		return ""
 	}

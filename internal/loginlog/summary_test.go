@@ -6,9 +6,9 @@ import (
 )
 
 var sample = []Entry{
-	{ID: "1", Time: "2026-10-01 09:00:00", SP: "sp-a", IDP: "idp-1", Hub: "hub-sil", EmployeeNumber: "100"},
-	{ID: "2", Time: "2026-10-01 10:00:00", SP: "sp-a", IDP: "idp-1", Hub: "hub-sil", EmployeeNumber: "100"},
-	{ID: "3", Time: "2026-10-02 08:00:00", SP: "sp-a", IDP: "idp-1", Hub: "hub-wyc", EmployeeNumber: "200"},
+	{ID: "1", Time: "2026-10-01 09:00:00", SP: "sp-a", IDP: "idp-1", Hub: "hub-sil", EmployeeNumber: "100", IP: "192.0.2.10"},
+	{ID: "2", Time: "2026-10-01 10:00:00", SP: "sp-a", IDP: "idp-1", Hub: "hub-sil", EmployeeNumber: "100", IP: "2001:db8::1"},
+	{ID: "3", Time: "2026-10-02 08:00:00", SP: "sp-a", IDP: "idp-1", Hub: "hub-wyc", EmployeeNumber: "200", IP: "192.0.2.10"},
 	{ID: "4", Time: "2026-10-02 11:00:00", SP: "sp-b", IDP: "idp-2", CN: "Jane Doe"},
 }
 
@@ -33,6 +33,18 @@ func TestSummarize_ByHubIncludesDirect(t *testing.T) {
 	want := []string{"hub-sil", "(direct)", "hub-wyc"}
 	if !slices.Equal(keys, want) {
 		t.Errorf("keys = %v, want %v", keys, want)
+	}
+}
+
+func TestSummarize_ByIPIncludesUnknown(t *testing.T) {
+	got := Summarize(sample, ByIP)
+	want := []Group{
+		{Key: "192.0.2.10", Logins: 2, Users: 2, First: "2026-10-01 09:00:00", Last: "2026-10-02 08:00:00"},
+		{Key: "(unknown)", Logins: 1, Users: 1, First: "2026-10-02 11:00:00", Last: "2026-10-02 11:00:00"},
+		{Key: "2001:db8::1", Logins: 1, Users: 1, First: "2026-10-01 10:00:00", Last: "2026-10-01 10:00:00"},
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("got  %+v\nwant %+v", got, want)
 	}
 }
 
